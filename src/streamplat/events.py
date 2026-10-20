@@ -1,4 +1,4 @@
-"""A seeded storefront: who browses, what they add, who pays — and what goes wrong.
+"""A generated storefront: who browses, what they add, who pays — and what goes wrong.
 
 Everything here is a pure function of the seed. The wall clock only enters when the
 generator stamps ``event_time``, so two runs with the same seed send the same

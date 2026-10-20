@@ -5,7 +5,7 @@ build-backend = "hatchling.build"
 [project]
 name = "streamplat"
 version = "0.1.0"
-description = "Tooling for streaming-platform: a seeded clickstream generator, a transactional contract gate, a freshness probe and an end-to-end reconciler."
+description = "Tooling for streaming-platform: a reproducible clickstream generator, a transactional contract gate, a freshness probe and an end-to-end reconciler."
 readme = "README.md"
 license = "Apache-2.0"
 license-files = ["LICENSE", "NOTICE"]

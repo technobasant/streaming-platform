@@ -19,7 +19,7 @@ Every figure here comes from a run of the stack in this repository, driven by
 
 ## Method
 
-**Traffic.** The generator replays a seeded storefront: 200 concurrent shopper sessions,
+**Traffic.** The generator replays a reproducible generated storefront: 200 concurrent shopper sessions,
 each a walk down the funnel (page views → cart → checkout → payment, sometimes a failed
 payment and a retry), from the web app or the API. On top of that, per event:
 

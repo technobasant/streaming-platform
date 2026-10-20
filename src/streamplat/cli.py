@@ -24,7 +24,7 @@ def main(argv: list[str] | None = None) -> int:
     ex.add_argument("--threshold", type=float, default=15.0)
     ex.add_argument("--role", choices=["probe", "kafka"], default="probe")
 
-    g = sub.add_parser("generate", help="send the seeded storefront at a fixed rate")
+    g = sub.add_parser("generate", help="send the generated storefront at a fixed rate")
     g.add_argument("--rate", type=float, default=1000)
     g.add_argument("--duration", type=float, default=60)
     g.add_argument("--seed", type=int, default=7)

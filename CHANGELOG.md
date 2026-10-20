@@ -12,8 +12,8 @@ First release.
 - The contract: `ClickstreamEvent` v1 in Avro under `FULL_TRANSITIVE`, a compatible
   v2, and three breaking variants that the registry must refuse. Producers never
   auto-register.
-- `streamplat`, the Python tooling: a seeded generator of storefront traffic for the
-  fictional retailer Lumen & Loom, with rate control, late, out-of-order, duplicate
+- `streamplat`, the Python tooling: a reproducible generator of storefront traffic for
+  Lumen & Loom, an online retailer, with rate control, late, out-of-order, duplicate
   and four kinds of poison events and a ledger of each; the gatekeeper, which routes
   raw Avro to `events.valid` or `events.dlq` in one Kafka transaction per batch; the
   freshness probe exporter; a reconciler that counts a run at every layer against

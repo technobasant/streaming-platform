@@ -5,14 +5,14 @@
 ![python](https://img.shields.io/badge/python-3.12-blue)
 
 **Every event counted once, at every layer — and counted, not assumed.** A real-time
-data platform for the storefront clickstream of a fictional homewares retailer, Lumen
-& Loom: contracts at the front door, exactly-once processing through Kafka and Flink,
+data platform for the storefront clickstream of Lumen & Loom, an online homewares
+retailer (a standard e-commerce scenario): contracts at the front door, exactly-once processing through Kafka and Flink,
 ClickHouse for queries a few seconds old, Iceberg for the record, and a freshness SLO
 that pages when the pipeline stalls.
 
 Shoppers browse, add to cart, check out and pay, from the web app and the public API.
 The events arrive the way real ones do: some twice, some out of order, some minutes
-late, a few not even valid. A seeded generator sends that traffic and writes a ledger
+late, a few not even valid. A reproducible generator sends that traffic and writes a ledger
 of every fault it injected; a reconciler then counts each run at every layer —
 Kafka, Flink's output, ClickHouse, the Iceberg table, the dead-letter topic — against
 the ledger. Exactly-once is a claim about counts, so that is how it is checked: in
@@ -42,7 +42,7 @@ Each failure here changed the design; the [failure log](#failure-log) lists what
 
 ```mermaid
 flowchart LR
-  gen["generator<br/>(seeded, faults + ledger)"] -->|Avro, idempotent| raw[["clickstream.raw"]]
+  gen["generator<br/>(generated, faults + ledger)"] -->|Avro, idempotent| raw[["clickstream.raw"]]
   probe["exporter<br/>freshness probe every 5 s"] -->|Avro| raw
   sr[("Schema Registry<br/>FULL_TRANSITIVE")] -.->|schema ids| gen
   raw --> gate["gatekeeper<br/>decode · validate<br/>one Kafka transaction per batch"]

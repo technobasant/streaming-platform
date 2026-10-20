@@ -1,4 +1,4 @@
-"""Send the seeded storefront to Kafka at a fixed rate, and write a ledger of what was sent.
+"""Send the generated storefront to Kafka at a fixed rate, and write a ledger of what was sent.
 
 The ledger is the ground truth the reconciler checks every downstream layer against:
 which sequence numbers were poison, which were sent late, out of order or twice.
