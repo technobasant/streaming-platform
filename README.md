@@ -178,6 +178,50 @@ window operator itself, which Flink SQL cannot express.
 * QEMU VMs instead of containers for the broker-kill test, to add real network
   faults (partition, latency) with `tc`.
 
+## Use this in your system
+
+### The problem
+
+Every event counted once, at every layer, and counted rather than assumed: events that arrive twice, out of order, minutes late or not even valid, through a pipeline that has to survive a broker kill, a TaskManager kill and a stall, with a freshness SLO that pages when it stops.
+
+### What to copy
+
+| File | What it does | What to change for your system |
+|---|---|---|
+| [`contracts/clickstream/v1.avsc`](contracts/clickstream/v1.avsc), [`v2.avsc`](contracts/clickstream/v2.avsc), [`breaking/`](contracts/clickstream/breaking) | The registered contract, a compatible change, and three changes the registry must refuse | Your own schema, and your own list of changes that must never be accepted |
+| [`src/streamplat/contracts.py`](src/streamplat/contracts.py) | The contract check: compatible change accepted, each breaking change refused with the registry's reason, an unregistered producer cannot send | Nothing in the code; it reads the contract files |
+| [`src/streamplat/gatekeeper.py`](src/streamplat/gatekeeper.py) | Reads the raw topic and, in one Kafka transaction per batch, writes each record to the valid topic or, byte for byte with the reason in a header, to the dead-letter topic | Topic names and the framing of your records |
+| [`src/streamplat/validation.py`](src/streamplat/validation.py) | Business rules the Avro contract cannot express, each named so the dead-letter record says which rule it broke | The rules |
+| [`flink/sql/10-clean.sql`](flink/sql/10-clean.sql) | Deduplicate on `event_id`, then write the result twice in one job: transactional Kafka and Iceberg | The key, the state TTL (30 minutes here), the sinks |
+| [`flink/sql/20-windows.sql`](flink/sql/20-windows.sql) | Event-time windows and sessions, plus a statement that routes every event the windows drop to a late topic | Window sizes, the watermark bound |
+| [`clickhouse/01-schema.sql`](clickhouse/01-schema.sql) | Kafka engine tables reading committed output, materialized views into `ReplacingMergeTree` | Columns and the ordering key that makes a re-read harmless |
+| [`src/streamplat/reconcile.py`](src/streamplat/reconcile.py), [`tests/test_reconcile.py`](tests/test_reconcile.py) | Counts the event ids of a run at each layer against a ledger: no fewer (loss), no more (duplicates) | The layers, and a ledger from your own producer |
+| [`src/streamplat/generator.py`](src/streamplat/generator.py), [`src/streamplat/events.py`](src/streamplat/events.py) | Sends seeded traffic with injected faults and writes the ledger of what it injected | The event shapes and fault rates |
+| [`src/streamplat/exporter.py`](src/streamplat/exporter.py), [`docker/prometheus/rules/freshness-slo.yml`](docker/prometheus/rules/freshness-slo.yml) | A freshness probe sent through the front door, and the burn-rate alerts over it | The 15 s threshold; the rule file divides the production windows by 12 for a demo, so restore the windows it lists |
+| [`docs/adr/`](docs/adr) | Seven decision records, each with context, decision and consequences | Replace the context with yours; keep the structure |
+
+### Checks to run against your own system
+
+The contract check works against any Schema Registry. Set `SCHEMA_REGISTRY_URL` to your registry and `CONTRACTS_DIR` to a directory laid out like `contracts/clickstream/` (`v1.avsc`, `v2.avsc`, `breaking/*.avsc`), then run `streamplat contract-check` (the entry point in [`pyproject.toml`](pyproject.toml)). It registers v1 on a scratch subject set to `FULL_TRANSITIVE`, so it does not touch your live subjects, and prints a JSON report with one entry per breaking schema. The pytest wrapper, `pytest -m registry` ([`tests/test_registry_live.py`](tests/test_registry_live.py)), asserts the three breaking-change names shipped here, so it needs those file names or an edit.
+
+### Decisions to carry over
+
+* **A transactional gate in front of Flink, with a dead-letter topic that carries the reason.** "In every run of every experiment the dead-letter topic held exactly the poison the generator injected, by count and by sequence". Measured in [MEASUREMENTS.md, section 7](MEASUREMENTS.md#7-dead-letter-queue-against-injected-poison), decision in [ADR 2](docs/adr/0002-transactional-contract-gate.md).
+* **Avro with `FULL_TRANSITIVE` and no auto-registration.** All three breaking changes got HTTP **409**, with `READER_FIELD_MISSING_DEFAULT_VALUE` for the added required field and the removed `session_id`, and `MISSING_UNION_BRANCH` for `amount_cents` long to string. Measured in [MEASUREMENTS.md, section 8](MEASUREMENTS.md#8-schema-rejection), decision in [ADR 3](docs/adr/0003-avro-full-transitive.md).
+* **Transactions to Kafka, then `read_committed` into `ReplacingMergeTree`.** Restarts rewrote "658–7,522 records that aborted transactions had written; no `read_committed` reader saw them". Figures in the README's [What the runs showed](#what-the-runs-showed), decision in [ADR 4](docs/adr/0004-exactly-once-end-to-end.md).
+* **Late events to a side output, and a 60 s idle timeout.** "One broker kill turned 1.7% of a run's on-time events late", because stalled partitions were declared idle after 10 s; the fix was "Idle timeout 60 s". Measured in [MEASUREMENTS.md, What broke, and what changed](MEASUREMENTS.md#what-broke-and-what-changed), decision in [ADR 6](docs/adr/0006-event-time-dedup-and-late-data.md).
+* **A freshness SLO measured by probes, with multi-window burn-rate alerts.** "The page fires about 60 s into the stall" (59–62 s). Measured in [MEASUREMENTS.md, section 5](MEASUREMENTS.md#5-a-stalled-job-against-the-burn-rate-alert), decision in [ADR 7](docs/adr/0007-freshness-slo-probes.md).
+
+### What this does not cover
+
+From [Limits](#limits) and the failure log above:
+
+* The 10-second window counts are not exact through failures: failovers and restores move on-time events to the late side output, and a restore can drop late events. The README says to treat the window tables as fast and approximate during incidents, and the raw table as the record.
+* The checkpoint interval (5 s here) is the latency floor; sub-second freshness needs a different trade.
+* One gatekeeper process with one `transactional.id`; when its transaction coordinator dies it can stall the whole pipeline.
+* Everything runs on one Docker VM, so a broker kill here says nothing about network partitions.
+* No Iceberg compaction or snapshot expiry, no Alertmanager, and lab-only credentials.
+
 ## Repository layout
 
 ```
